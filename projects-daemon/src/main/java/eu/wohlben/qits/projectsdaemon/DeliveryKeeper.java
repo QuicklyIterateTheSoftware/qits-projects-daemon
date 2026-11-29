@@ -103,6 +103,15 @@ final class DeliveryKeeper {
       return false;
     }
 
+    /**
+     * Whether a person left an unsent draft in the session's input line (qits-2840): what keeps a
+     * lone Enter from submitting the person's half-typed text. A default answering {@code false}, for
+     * a test double that predates it.
+     */
+    default boolean hasDraft(String commandId) {
+      return false;
+    }
+
     /** The production session over this daemon's store, registry, agent commands and hooks. */
     static Session of(
         CommandStore store,
@@ -132,6 +141,11 @@ final class DeliveryKeeper {
         @Override
         public boolean submit(String commandId) {
           return registry.input(commandId, TerminalTurns.enter());
+        }
+
+        @Override
+        public boolean hasDraft(String commandId) {
+          return registry.hasDraft(commandId);
         }
       };
     }

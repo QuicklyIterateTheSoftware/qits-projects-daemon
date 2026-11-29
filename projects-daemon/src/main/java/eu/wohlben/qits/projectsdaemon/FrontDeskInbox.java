@@ -36,8 +36,15 @@ import org.jboss.logging.Logger;
  * <p><b>Typed but not started.</b> Between the keystrokes and the {@code UserPromptSubmit} that
  * turns the desk {@code BUSY} the stored state still reads {@code IDLE}. A second write in that
  * gap would land in the first turn's input, so a typed turn counts as pending until any non-{@code
- * IDLE} activity arrives, or {@link #START_GRACE_MS} pass (a hook that never comes must not wedge
- * the desk).
+ * IDLE} activity arrives. It is the inbox's own unsent draft, which the registry's draft flag (the
+ * person's keystrokes only) never sees, so it does not simply expire (qits-2840: on 2026-11-29 the
+ * desk's Enter became a newline, and the 15:31Z trigger was typed onto the unsent 15:07Z one once
+ * the grace ran out). When {@link #START_GRACE_MS} pass with no hook, the transcript decides: a real
+ * prompt recorded since the turn was typed releases it (a hook that never comes must not wedge the
+ * desk). Otherwise the turn is still in the input line: one lone Enter is pressed, unless a person
+ * holds a draft there, and the grace starts again. A turn that still did not start stays pending,
+ * and nothing more is typed on top of it, until its hook, a person's Enter or the transcript shows
+ * it taken.
  *
  * <p><b>The only writer the daemon has.</b> Nothing else types into the desk on a schedule
  * (qits-1597): every inbox write holds one monitor, so two prompts never interleave keystrokes.
@@ -56,7 +63,10 @@ final class FrontDeskInbox {
   /** How many turns may wait for the desk. */
   static final int CAPACITY = 16;
 
-  /** How long a typed turn may go without a hook confirming it started before it stops blocking. */
+  /**
+   * How long a typed turn may go without a hook confirming it started before the transcript is
+   * consulted, and again after the lone Enter that follows.
+   */
   static final long START_GRACE_MS = 30_000;
 
   /** What became of one prompt. */
@@ -124,6 +134,15 @@ final class FrontDeskInbox {
   private final Deque<String> queue = new ArrayDeque<>();
   private long typedAt = -1;
 
+  /** Where the pending turn's current grace started: its typing, or the lone Enter after it. */
+  private long graceFrom = -1;
+
+  /** Whether the lone Enter for the pending turn was pressed already. */
+  private boolean enterPressed;
+
+  /** Whether the log already said the pending turn is held. */
+  private boolean heldLogged;
+
   /**
    * @param frontDesk the keeper's own command ({@link FrontDeskKeeper#keptCommandId()})
    * @param session the seam the inbox types through ({@link DeliveryKeeper.Session})
@@ -184,9 +203,10 @@ final class FrontDeskInbox {
       String commandId = kept.get();
       String state = session.activityState(commandId).orElse(null);
       if (queue.isEmpty() && !awaitingStart() && AgentState.IDLE.equalsIgnoreCase(state)) {
+        long started = clock.getAsLong();
         GuardedInput written = session.send(commandId, text);
         if (written == GuardedInput.WRITTEN) {
-          typedAt = clock.getAsLong();
+          typed(started);
           LOG.debugf("%s prompt typed into %s.", label, commandId);
           return new Outcome(Kind.DELIVERED, commandId, state, null);
         }
@@ -240,10 +260,11 @@ final class FrontDeskInbox {
           .orElse(false)) {
         return;
       }
+      long started = clock.getAsLong();
       GuardedInput written = session.send(commandId, queue.peekFirst());
       if (written == GuardedInput.WRITTEN) {
         queue.removeFirst();
-        typedAt = clock.getAsLong();
+        typed(started);
         LOG.debugf(
             "%s queued turn typed into %s; %d still queued.", label, commandId, queue.size());
       } else {
@@ -360,15 +381,78 @@ final class FrontDeskInbox {
     }
   }
 
+  /** A turn was typed, its first keystroke at {@code started}: it is pending until it starts. */
+  private void typed(long started) {
+    typedAt = started;
+    graceFrom = started;
+    enterPressed = false;
+    heldLogged = false;
+  }
+
+  /**
+   * Whether a turn the inbox typed may still sit unsent in the input line. Within the grace, yes.
+   * After it, the transcript decides, then one lone Enter, then the turn stays held (see the class
+   * comment). Callers hold the lock.
+   */
   private boolean awaitingStart() {
     if (typedAt < 0) {
       return false;
     }
-    if (clock.getAsLong() - typedAt >= START_GRACE_MS) {
+    long now = clock.getAsLong();
+    if (now - graceFrom < START_GRACE_MS) {
+      return true;
+    }
+    Optional<String> kept = frontDesk.get();
+    if (kept.isEmpty() || !session.running(kept.get())) {
+      // The session it was typed into is gone, and its input line with it.
       typedAt = -1;
       return false;
     }
+    String commandId = kept.get();
+    if (promptSince(transcriptOf(commandId), typedAt)) {
+      LOG.debugf("%s: the typed turn reached the transcript without a hook.", label);
+      typedAt = -1;
+      return false;
+    }
+    if (!enterPressed && !session.hasDraft(commandId)) {
+      enterPressed = true;
+      boolean written = session.submit(commandId);
+      LOG.infof(
+          "%s: the turn typed into %s did not start within %d ms; a lone Enter %s.",
+          label, commandId, START_GRACE_MS, written ? "was pressed" : "could not be written");
+      // A new grace for that Enter; typedAt stays the turn's start, for the transcript check.
+      graceFrom = now;
+      return true;
+    }
+    if (!heldLogged) {
+      heldLogged = true;
+      LOG.warnf(
+          "%s: the turn typed into %s is still unsent in its input line; nothing more is typed on"
+              + " top of it until it is submitted.",
+          label, commandId);
+    }
     return true;
+  }
+
+  /** Whether a real user prompt was recorded at or after {@code since} (epoch millis). */
+  static boolean promptSince(List<String> lines, long since) {
+    for (String line : lines) {
+      JsonObject entry = promptEntry(line);
+      if (entry != null
+          && entry.getValue("timestamp") instanceof String ts
+          && epochMillis(ts) >= since) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static long epochMillis(String timestamp) {
+    try {
+      return java.time.Instant.parse(timestamp).toEpochMilli();
+    } catch (RuntimeException unreadable) {
+      return Long.MIN_VALUE;
+    }
   }
 
   /** The kept command's latest answer, or empty when there is no kept command. */

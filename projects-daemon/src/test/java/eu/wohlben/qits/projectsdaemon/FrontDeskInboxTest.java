@@ -43,6 +43,11 @@ class FrontDeskInboxTest {
     boolean draft;
 
     @Override
+    public boolean hasDraft(String commandId) {
+      return draft;
+    }
+
+    @Override
     public boolean submit(String commandId) {
       if (!running.contains(commandId)) {
         return false;
@@ -188,14 +193,53 @@ class FrontDeskInboxTest {
   }
 
   @Test
-  void aTypedTurnStopsBlockingWhenNoHookConfirmsIt() {
+  void aTypedTurnTheTranscriptShowsTakenStopsBlockingWhenNoHookConfirmsIt() {
     hook("SessionStart");
     inbox.prompt("first");
     assertTrue(inbox.pending());
 
+    // No hook came, but the transcript recorded a prompt after the turn was typed.
+    transcript = List.of(userLine(java.time.Instant.ofEpochMilli(now + 500).toString(), "\"first\""));
     now += FrontDeskInbox.START_GRACE_MS;
     assertFalse(inbox.pending(), "a hook that never came does not wedge the desk");
     assertEquals(Kind.DELIVERED, inbox.prompt("second").kind());
+    assertEquals(List.of(), session.submitted, "a taken turn needs no Enter");
+  }
+
+  @Test
+  void anUnsentTypedTurnIsNeverTypedOnto() {
+    // qits-2840: the 15:07Z trigger sat unsent in the input line; after the grace the 15:31Z one
+    // was typed onto it. An older prompt in the transcript is not this turn.
+    hook("SessionStart");
+    transcript = List.of(userLine(java.time.Instant.ofEpochMilli(now - 60_000).toString(), "\"x\""));
+    inbox.prompt("first");
+
+    now += FrontDeskInbox.START_GRACE_MS;
+    assertEquals(new Outcome(Kind.QUEUED, KEPT, "IDLE", 1), inbox.prompt("second"));
+    assertEquals(List.of("first"), session.typed, "nothing is typed onto the unsent turn");
+    assertEquals(List.of(KEPT), session.submitted, "one lone Enter submits the unsent turn");
+
+    // That Enter did not take either: the turn stays held, and no second Enter is pressed.
+    now += FrontDeskInbox.START_GRACE_MS;
+    inbox.flushOne();
+    assertTrue(inbox.pending());
+    assertEquals(List.of("first"), session.typed);
+    assertEquals(List.of(KEPT), session.submitted);
+
+    // The person presses Enter: the turn starts, ends, and the queued one follows.
+    turn();
+    assertEquals(List.of("first", "second"), session.typed);
+  }
+
+  @Test
+  void theLoneEnterWaitsForAPersonsDraft() {
+    hook("SessionStart");
+    inbox.prompt("first");
+    session.draft = true;
+
+    now += FrontDeskInbox.START_GRACE_MS;
+    assertEquals(Kind.QUEUED, inbox.prompt("second").kind());
+    assertEquals(List.of(), session.submitted, "an Enter would submit the person's draft too");
   }
 
   @Test

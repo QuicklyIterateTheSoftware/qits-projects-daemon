@@ -90,7 +90,12 @@ route); their JSON is a contract qits-projects passes through verbatim, so keep 
 Refusals carry `{"reason"}` (plus this server's usual `message`). `FrontDeskInbox` targets only
 `FrontDeskKeeper.keptCommandId()`. A prompt is typed at once when that command is RUNNING, its hook
 state is exactly `IDLE`, nothing is queued, no inbox-typed turn is still waiting for its
-`UserPromptSubmit` (30 s grace) and no draft holds it; otherwise it joins a FIFO of 16. Every `IDLE`
+`UserPromptSubmit` and no draft holds it; otherwise it joins a FIFO of 16. An inbox-typed turn with
+no `UserPromptSubmit` is the inbox's own unsent draft, which the registry's draft flag (the person's
+keystrokes only) cannot see (qits-2840), so it never simply expires: after a 30 s grace the
+transcript decides (a prompt recorded since it was typed releases it), else one lone Enter is pressed
+unless a person holds a draft, and after a second grace the turn stays held, with nothing typed on
+top of it, until its hook, a person's Enter or the transcript shows it taken. Every `IDLE`
 activity of the kept command (`HookWebhook.setActivityListener`) flushes exactly one queued turn; a
 draft keeps it at the head. The inbox is the only writer the daemon has into the desk — nothing types
 turns on a schedule (qits-1597) — and every inbox write holds one lock, so keystrokes never interleave.
