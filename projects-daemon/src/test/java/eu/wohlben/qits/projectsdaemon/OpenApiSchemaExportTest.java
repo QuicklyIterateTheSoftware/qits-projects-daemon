@@ -259,6 +259,35 @@ class OpenApiSchemaExportTest {
                   500, "Internal error",
                   503, "The front desk is not available yet")),
           new Op(
+              "getFrontDeskTurn",
+              "post",
+              "/front-desk/turn",
+              "Whether a turn carrying a marker reached the desk's transcript",
+              List.of(),
+              new Body(
+                  true,
+                  List.of("marker"),
+                  List.of("marker", "commandId"),
+                  "{\"marker\":\"desk trigger openapi-guard\"}"),
+              Map.of(
+                  200, "When the turn was taken, if it was, and the kept command's latest prompt",
+                  400, "marker is missing or blank",
+                  404, "No command named and no front desk is kept",
+                  500, "Internal error",
+                  503, "The front desk is not available yet")),
+          new Op(
+              "submitFrontDesk",
+              "post",
+              "/front-desk/submit",
+              "Write one lone Enter into the kept front desk",
+              List.of(),
+              new Body(false, List.of(), List.of(), "{}"),
+              Map.of(
+                  200, "The Enter was written, or the session would not take it",
+                  409, "The front desk is not running",
+                  500, "Internal error",
+                  503, "The front desk is not available yet")),
+          new Op(
               "listNamedAgents",
               "get",
               "/named-agents",

@@ -113,13 +113,17 @@ public final class ProviderStates {
   /** The Claude session the front desk's transcript names. */
   static final String FRONT_DESK_SESSION_ID = "00000000-0000-4000-8000-00000000fd02";
 
-  /** The front desk's raw TRANSCRIPT channel: one prompt and one assistant text answer. */
+  /**
+   * The front desk's raw TRANSCRIPT channel: one prompt and one assistant text answer. The prompt
+   * carries the trigger marker {@code POST /front-desk/turn} is asked about (qits-2839).
+   */
   static final List<String> FRONT_DESK_TRANSCRIPT =
       List.of(
           "{\"type\":\"user\",\"sessionId\":\""
               + FRONT_DESK_SESSION_ID
               + "\",\"timestamp\":\"2026-10-01T12:00:00.000Z\","
-              + "\"message\":{\"role\":\"user\",\"content\":\"What is ready for dev?\"}}",
+              + "\"message\":{\"role\":\"user\",\"content\":\"What is ready for dev?"
+              + " (desk trigger 00000000-0000-4000-8000-00000000fd03, a to b)\"}}",
           "{\"type\":\"assistant\",\"sessionId\":\""
               + FRONT_DESK_SESSION_ID
               + "\",\"timestamp\":\"2026-10-01T12:00:05.000Z\","

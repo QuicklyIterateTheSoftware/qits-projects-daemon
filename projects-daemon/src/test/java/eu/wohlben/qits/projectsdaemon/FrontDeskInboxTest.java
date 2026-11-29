@@ -39,7 +39,17 @@ class FrontDeskInboxTest {
   private final class FakeSession implements DeliveryKeeper.Session {
     final Set<String> running = new HashSet<>(Set.of(KEPT));
     final List<String> typed = new ArrayList<>();
+    final List<String> submitted = new ArrayList<>();
     boolean draft;
+
+    @Override
+    public boolean submit(String commandId) {
+      if (!running.contains(commandId)) {
+        return false;
+      }
+      submitted.add(commandId);
+      return true;
+    }
 
     @Override
     public boolean running(String commandId) {
@@ -266,5 +276,101 @@ class FrontDeskInboxTest {
   void noKeptCommandHasNoAnswer() {
     kept = Optional.empty();
     assertTrue(inbox.lastAnswer().isEmpty());
+  }
+
+  // --- qits-2839: whether a typed turn reached the transcript ---------------------------------
+
+  private static String userLine(String ts, String content) {
+    return "{\"type\":\"user\",\"sessionId\":\"sess-1\",\"timestamp\":\""
+        + ts
+        + "\",\"message\":{\"role\":\"user\",\"content\":"
+        + content
+        + "}}";
+  }
+
+  @Test
+  void aTurnCarryingTheMarkerIsTakenAtItsPromptsTimestamp() {
+    transcript =
+        List.of(
+            userLine("2026-11-29T10:00:00Z", "\"earlier\""),
+            userLine(
+                "2026-11-29T10:05:00Z",
+                "[{\"type\":\"text\",\"text\":\"Act (desk trigger w-1, a to b)\"}]"),
+            "{\"type\":\"user\",\"timestamp\":\"2026-11-29T10:06:00Z\",\"message\":{\"content\":"
+                + "[{\"type\":\"tool_result\",\"content\":\"desk trigger w-2\"}]}}");
+
+    FrontDeskInbox.Turn turn = inbox.turn("desk trigger w-1", null).orElseThrow();
+
+    assertEquals(KEPT, turn.commandId());
+    assertEquals(KEPT, turn.keptCommandId());
+    assertEquals("2026-11-29T10:05:00Z", turn.takenAt());
+    assertFalse(turn.queued());
+    assertEquals("2026-11-29T10:05:00Z", turn.lastPromptAt(), "a tool result is no prompt");
+    assertNull(
+        inbox.turn("desk trigger w-2", null).orElseThrow().takenAt(),
+        "a tool result carrying the marker is not the turn");
+  }
+
+  @Test
+  void aSidechainOrMetaEntryIsNotTheTurn() {
+    transcript =
+        List.of(
+            "{\"type\":\"user\",\"isSidechain\":true,\"timestamp\":\"t1\",\"message\":{\"content\":\"desk trigger w-1\"}}",
+            "{\"type\":\"user\",\"isMeta\":true,\"timestamp\":\"t2\",\"message\":{\"content\":\"desk trigger w-1\"}}");
+
+    FrontDeskInbox.Turn turn = inbox.turn("desk trigger w-1", null).orElseThrow();
+
+    assertNull(turn.takenAt());
+    assertNull(turn.lastPromptAt());
+  }
+
+  @Test
+  void aQueuedTurnCarryingTheMarkerReadsQueued() {
+    hook("SessionStart");
+    hook("UserPromptSubmit");
+    inbox.prompt("Act (desk trigger w-9, a to b)");
+
+    FrontDeskInbox.Turn turn = inbox.turn("desk trigger w-9", null).orElseThrow();
+
+    assertTrue(turn.queued());
+    assertNull(turn.takenAt());
+  }
+
+  @Test
+  void aNamedCommandIsReadWhileTheKeptOnesLatestPromptIsAnswered() {
+    java.util.Map<String, List<String>> byCommand =
+        java.util.Map.of(
+            "cmd-old", List.of(userLine("2026-11-29T09:00:00Z", "\"desk trigger w-1\"")),
+            KEPT, List.of(userLine("2026-11-29T11:00:00Z", "\"hello\"")));
+    FrontDeskInbox reading =
+        new FrontDeskInbox(
+            () -> kept,
+            session,
+            commandId -> byCommand.getOrDefault(commandId, List.of()),
+            new DirectScheduler(),
+            () -> now);
+
+    FrontDeskInbox.Turn turn = reading.turn("desk trigger w-1", "cmd-old").orElseThrow();
+
+    assertEquals("cmd-old", turn.commandId());
+    assertEquals(KEPT, turn.keptCommandId());
+    assertEquals("2026-11-29T09:00:00Z", turn.takenAt());
+    assertEquals("2026-11-29T11:00:00Z", turn.lastPromptAt());
+  }
+
+  @Test
+  void noCommandNamedAndNoneKeptHasNoTurn() {
+    kept = Optional.empty();
+    assertTrue(inbox.turn("desk trigger w-1", null).isEmpty());
+  }
+
+  @Test
+  void aLoneEnterGoesToTheRunningKeptCommandOnly() {
+    assertEquals(new FrontDeskInbox.Submit(true, KEPT), inbox.submit());
+    assertEquals(List.of(KEPT), session.submitted);
+
+    session.running.clear();
+    assertEquals(new FrontDeskInbox.Submit(false, null), inbox.submit());
+    assertEquals(1, session.submitted.size());
   }
 }

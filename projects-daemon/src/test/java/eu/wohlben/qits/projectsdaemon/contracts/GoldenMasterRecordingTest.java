@@ -114,6 +114,20 @@ class GoldenMasterRecordingTest {
               "/projects/container/{projectId}/front-desk/last-answer",
               200),
           new Interaction(
+              ProviderStates.A_DAEMON_WHOSE_FRONT_DESK_IS_RUNNING,
+              "getFrontDeskTurn",
+              "POST",
+              "/projects/container/{projectId}/front-desk/turn",
+              "{\"marker\":\"desk trigger 00000000-0000-4000-8000-00000000fd03\"}",
+              200),
+          new Interaction(
+              ProviderStates.A_DAEMON_WHOSE_FRONT_DESK_IS_RUNNING,
+              "submitFrontDesk",
+              "POST",
+              "/projects/container/{projectId}/front-desk/submit",
+              "{}",
+              200),
+          new Interaction(
               ProviderStates.A_DAEMON_WHOSE_NAMED_AGENT_IS_RUNNING,
               "promptNamedAgent",
               "POST",

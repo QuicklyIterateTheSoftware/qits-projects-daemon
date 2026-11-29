@@ -85,6 +85,31 @@ final class FrontDeskInbox {
    */
   record Answer(String commandId, String sessionId, String state, String text, String at) {}
 
+  /**
+   * Whether a typed turn reached the session (qits-2839): what qits asks before it calls a desk
+   * trigger window delivered, since written keystrokes are not a taken turn.
+   *
+   * @param commandId the command whose transcript was read for the marker
+   * @param keptCommandId the kept command now, null when none runs
+   * @param takenAt the timestamp of the first real user prompt carrying the marker, null if none
+   * @param queued whether a turn carrying the marker still waits in the inbox, untyped
+   * @param lastPromptAt the timestamp of the kept command's latest real user prompt, null if none
+   */
+  record Turn(
+      String commandId,
+      String keptCommandId,
+      String takenAt,
+      boolean queued,
+      String lastPromptAt) {}
+
+  /**
+   * One lone Enter's outcome (qits-2839).
+   *
+   * @param submitted whether it was written
+   * @param commandId the kept command it went to, null when none runs
+   */
+  record Submit(boolean submitted, String commandId) {}
+
   private final Supplier<Optional<String>> frontDesk;
   private final BooleanSupplier launching;
   private final String label;
@@ -225,6 +250,100 @@ final class FrontDeskInbox {
         LOG.debugf("%s queued turn kept: %s.", label, written);
       }
     }
+  }
+
+  /**
+   * Whether a turn carrying {@code marker} reached {@code commandId}'s transcript — the kept
+   * command's when null — and whether one still waits untyped here. Empty when neither a command
+   * is named nor one is kept.
+   */
+  Optional<Turn> turn(String marker, String commandId) {
+    String kept = frontDesk.get().orElse(null);
+    String target = commandId == null || commandId.isBlank() ? kept : commandId;
+    if (target == null) {
+      return Optional.empty();
+    }
+    boolean queued;
+    synchronized (lock) {
+      queued = queue.stream().anyMatch(text -> text.contains(marker));
+    }
+    List<String> lines = transcriptOf(target);
+    String takenAt = promptAt(lines, marker);
+    String lastPromptAt =
+        kept == null ? null : lastPromptAt(kept.equals(target) ? lines : transcriptOf(kept));
+    return Optional.of(new Turn(target, kept, takenAt, queued, lastPromptAt));
+  }
+
+  /**
+   * Writes one lone Enter into the kept command, under the lock every write holds, so it never
+   * lands inside a turn being typed: what submits a turn left in the input line (qits-2839).
+   */
+  Submit submit() {
+    synchronized (lock) {
+      Optional<String> kept = frontDesk.get();
+      if (kept.isEmpty() || !session.running(kept.get())) {
+        return new Submit(false, null);
+      }
+      boolean written = session.submit(kept.get());
+      LOG.infof("%s: a lone Enter %s %s.", label, written ? "written into" : "not written to", kept.get());
+      return new Submit(written, kept.get());
+    }
+  }
+
+  private List<String> transcriptOf(String commandId) {
+    try {
+      List<String> lines = transcript.apply(commandId);
+      return lines == null ? List.of() : lines;
+    } catch (RuntimeException e) {
+      LOG.debugf(
+          "Could not read the %s transcript: %s", label.toLowerCase(Locale.ROOT), e.getMessage());
+      return List.of();
+    }
+  }
+
+  /**
+   * The timestamp of the first real user prompt whose text carries {@code marker} — main-chain,
+   * not meta, not only tool results, as {@link #answerOf} reads a prompt — or null.
+   */
+  static String promptAt(List<String> lines, String marker) {
+    for (String line : lines) {
+      JsonObject entry = promptEntry(line);
+      if (entry != null && promptText(entry).contains(marker)) {
+        return entry.getValue("timestamp") instanceof String ts ? ts : null;
+      }
+    }
+    return null;
+  }
+
+  /** The timestamp of the last real user prompt, or null. */
+  static String lastPromptAt(List<String> lines) {
+    String at = null;
+    for (String line : lines) {
+      JsonObject entry = promptEntry(line);
+      if (entry != null && entry.getValue("timestamp") instanceof String ts) {
+        at = ts;
+      }
+    }
+    return at;
+  }
+
+  /** The entry when it is a real user prompt, else null. */
+  private static JsonObject promptEntry(String line) {
+    JsonObject entry = parse(line);
+    if (entry == null
+        || entry.getBoolean("isSidechain", false)
+        || entry.getBoolean("isMeta", false)
+        || !"user".equals(entry.getValue("type"))) {
+      return null;
+    }
+    JsonObject message = entry.getValue("message") instanceof JsonObject m ? m : new JsonObject();
+    return isPrompt(message.getValue("content")) ? entry : null;
+  }
+
+  /** A prompt entry's text: its string content, or its text blocks joined. */
+  private static String promptText(JsonObject entry) {
+    JsonObject message = entry.getValue("message") instanceof JsonObject m ? m : new JsonObject();
+    return String.join("\n", textBlocks(message.getValue("content")));
   }
 
   /** Whether turns wait: queued, or typed and not yet started. For a test. */

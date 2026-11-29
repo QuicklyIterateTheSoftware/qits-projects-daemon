@@ -34,6 +34,26 @@ final class FrontDeskJson {
   }
 
   /**
+   * {@code POST /front-desk/turn}'s 200 (qits-2839): {@code takenAt} and {@code lastPromptAt} null
+   * when the transcript shows none, {@code keptCommandId} null when no desk runs.
+   */
+  static JsonObject turn(FrontDeskInbox.Turn turn) {
+    return new JsonObject()
+        .put("commandId", turn.commandId())
+        .put("keptCommandId", turn.keptCommandId())
+        .put("takenAt", turn.takenAt())
+        .put("queued", turn.queued())
+        .put("lastPromptAt", turn.lastPromptAt());
+  }
+
+  /** {@code POST /front-desk/submit}'s 200 (qits-2839). */
+  static JsonObject submitted(FrontDeskInbox.Submit submit) {
+    return new JsonObject()
+        .put("commandId", submit.commandId())
+        .put("submitted", submit.submitted());
+  }
+
+  /**
    * {@code GET /named-agents}'s 200: {@code {"agents": [{name, key, surface, state, commandId,
    * sessionId}]}}, in the frame's order; {@code commandId} and {@code sessionId} null when none.
    */

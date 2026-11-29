@@ -1,6 +1,7 @@
 package eu.wohlben.qits.projectsdaemon;
 
 import eu.wohlben.qits.agents.AgentCommands;
+import eu.wohlben.qits.agents.TerminalTurns;
 import eu.wohlben.qits.commands.CommandRegistry;
 import eu.wohlben.qits.commands.CommandStatus;
 import eu.wohlben.qits.commands.CommandStore;
@@ -93,6 +94,15 @@ final class DeliveryKeeper {
     /** Types {@code text} into the session, unless a person has an unsent draft there. */
     GuardedInput send(String commandId, String text);
 
+    /**
+     * Writes one lone Enter into the session (qits-2839): what submits a turn that was typed but sat
+     * in the input line. False when the session is not running. A default answering {@code false},
+     * for a test double that predates it.
+     */
+    default boolean submit(String commandId) {
+      return false;
+    }
+
     /** The production session over this daemon's store, registry, agent commands and hooks. */
     static Session of(
         CommandStore store,
@@ -117,6 +127,11 @@ final class DeliveryKeeper {
         @Override
         public GuardedInput send(String commandId, String text) {
           return commands.sendKeystrokesUnlessDraft(commandId, text);
+        }
+
+        @Override
+        public boolean submit(String commandId) {
+          return registry.input(commandId, TerminalTurns.enter());
         }
       };
     }

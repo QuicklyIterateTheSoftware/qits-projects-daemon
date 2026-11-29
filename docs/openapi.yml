@@ -552,6 +552,108 @@ paths:
                 type: "object"
       security:
       - bearerAuth: []
+  /projects/container/{projectId}/front-desk/turn:
+    post:
+      operationId: "getFrontDeskTurn"
+      summary: "Whether a turn carrying a marker reached the desk's transcript"
+      parameters:
+      - name: "projectId"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+              - "marker"
+              properties:
+                marker:
+                  type: "string"
+                commandId:
+                  type: "string"
+              additionalProperties: true
+      responses:
+        "200":
+          description: "When the turn was taken, if it was, and the kept command's latest prompt"
+          content:
+            application/json:
+              schema:
+                type: "object"
+        "400":
+          description: "marker is missing or blank"
+          content:
+            application/json:
+              schema:
+                type: "object"
+        "404":
+          description: "No command named and no front desk is kept"
+          content:
+            application/json:
+              schema:
+                type: "object"
+        "500":
+          description: "Internal error"
+          content:
+            application/json:
+              schema:
+                type: "object"
+        "503":
+          description: "The front desk is not available yet"
+          content:
+            application/json:
+              schema:
+                type: "object"
+      security:
+      - bearerAuth: []
+  /projects/container/{projectId}/front-desk/submit:
+    post:
+      operationId: "submitFrontDesk"
+      summary: "Write one lone Enter into the kept front desk"
+      parameters:
+      - name: "projectId"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties: {}
+              additionalProperties: true
+      responses:
+        "200":
+          description: "The Enter was written, or the session would not take it"
+          content:
+            application/json:
+              schema:
+                type: "object"
+        "409":
+          description: "The front desk is not running"
+          content:
+            application/json:
+              schema:
+                type: "object"
+        "500":
+          description: "Internal error"
+          content:
+            application/json:
+              schema:
+                type: "object"
+        "503":
+          description: "The front desk is not available yet"
+          content:
+            application/json:
+              schema:
+                type: "object"
+      security:
+      - bearerAuth: []
   /projects/container/{projectId}/named-agents:
     get:
       operationId: "listNamedAgents"

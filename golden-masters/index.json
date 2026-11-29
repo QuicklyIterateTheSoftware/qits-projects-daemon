@@ -232,6 +232,22 @@
           }
         },
         {
+          "operationId": "getFrontDeskTurn",
+          "method": "POST",
+          "path": "/projects/container/{projectId}/front-desk/turn",
+          "body": {
+            "marker": "desk trigger 00000000-0000-4000-8000-00000000fd03"
+          },
+          "status": 200,
+          "file": "a-daemon-whose-front-desk-is-running/getFrontDeskTurn.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
           "operationId": "promptFrontDesk",
           "method": "POST",
           "path": "/projects/container/{projectId}/front-desk/prompt",
@@ -240,6 +256,20 @@
           },
           "status": 200,
           "file": "a-daemon-whose-front-desk-is-running/promptFrontDesk.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "submitFrontDesk",
+          "method": "POST",
+          "path": "/projects/container/{projectId}/front-desk/submit",
+          "body": {},
+          "status": 200,
+          "file": "a-daemon-whose-front-desk-is-running/submitFrontDesk.json",
           "frozen": {
             "ids": [],
             "instants": [],

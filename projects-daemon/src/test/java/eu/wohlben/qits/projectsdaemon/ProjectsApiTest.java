@@ -2,6 +2,7 @@ package eu.wohlben.qits.projectsdaemon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.agents.AgentLaunchService;
@@ -335,6 +336,12 @@ class ProjectsApiTest {
             typed.add(text);
             return eu.wohlben.qits.commands.GuardedInput.WRITTEN;
           }
+
+          @Override
+          public boolean submit(String commandId) {
+            typed.add("\r");
+            return true;
+          }
         };
     api.wireFrontDesk(
         new FrontDeskInbox(
@@ -342,7 +349,9 @@ class ProjectsApiTest {
             session,
             commandId ->
                 List.of(
-                    "{\"type\":\"user\",\"sessionId\":\"sess-9\",\"message\":{\"content\":\"hi\"}}",
+                    "{\"type\":\"user\",\"sessionId\":\"sess-9\","
+                        + "\"timestamp\":\"2026-10-24T09:59:00Z\","
+                        + "\"message\":{\"content\":\"hi (desk trigger w-1)\"}}",
                     "{\"type\":\"assistant\",\"sessionId\":\"sess-9\","
                         + "\"timestamp\":\"2026-10-24T10:00:00Z\","
                         + "\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}}"),
@@ -440,6 +449,50 @@ class ProjectsApiTest {
     Answer none = get(BASE + "/front-desk/last-answer", TOKEN);
     assertEquals(404, none.status());
     assertTrue(none.body().containsKey("reason"));
+  }
+
+  @Test
+  void theTurnRouteAnswersWhetherTheMarkerReachedTheTranscript() {
+    wireFrontDesk();
+
+    Answer taken =
+        post(BASE + "/front-desk/turn", TOKEN, new JsonObject().put("marker", "desk trigger w-1"));
+    assertEquals(200, taken.status());
+    assertEquals(
+        new JsonObject()
+            .put("commandId", "cmd-desk")
+            .put("keptCommandId", "cmd-desk")
+            .put("takenAt", "2026-10-24T09:59:00Z")
+            .put("queued", false)
+            .put("lastPromptAt", "2026-10-24T09:59:00Z"),
+        taken.body());
+
+    Answer notYet =
+        post(BASE + "/front-desk/turn", TOKEN, new JsonObject().put("marker", "desk trigger w-2"));
+    assertEquals(200, notYet.status());
+    assertNull(notYet.body().getValue("takenAt"));
+
+    assertEquals(400, post(BASE + "/front-desk/turn", TOKEN, new JsonObject()).status());
+    kept = Optional.empty();
+    assertEquals(
+        404,
+        post(BASE + "/front-desk/turn", TOKEN, new JsonObject().put("marker", "m")).status());
+  }
+
+  @Test
+  void theSubmitRouteWritesOneLoneEnter() {
+    wireFrontDesk();
+
+    Answer submitted = post(BASE + "/front-desk/submit", TOKEN, new JsonObject());
+    assertEquals(200, submitted.status());
+    assertEquals(
+        new JsonObject().put("commandId", "cmd-desk").put("submitted", true), submitted.body());
+    assertEquals(List.of("\r"), typed);
+
+    kept = Optional.empty();
+    Answer noDesk = post(BASE + "/front-desk/submit", TOKEN, new JsonObject());
+    assertEquals(409, noDesk.status());
+    assertTrue(noDesk.body().containsKey("reason"));
   }
 
   // --- the named agents (qits-2154) -------------------------------------------------------------

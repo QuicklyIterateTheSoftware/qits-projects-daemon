@@ -82,6 +82,10 @@ route); their JSON is a contract qits-projects passes through verbatim, so keep 
                                       400 blank/missing text · 409 no kept desk running · 429 queue full
     GET  /front-desk/last-answer      200 {commandId, sessionId, state, text, at} (text/at null: none yet)
                                       404 no kept desk
+    POST /front-desk/turn {"marker", "commandId"?}
+                                      200 {commandId, keptCommandId, takenAt, queued, lastPromptAt}
+                                      400 blank/missing marker · 404 no command named and none kept
+    POST /front-desk/submit           200 {commandId, submitted} · 409 no kept desk running
 
 Refusals carry `{"reason"}` (plus this server's usual `message`). `FrontDeskInbox` targets only
 `FrontDeskKeeper.keptCommandId()`. A prompt is typed at once when that command is RUNNING, its hook
@@ -90,7 +94,12 @@ state is exactly `IDLE`, nothing is queued, no inbox-typed turn is still waiting
 activity of the kept command (`HookWebhook.setActivityListener`) flushes exactly one queued turn; a
 draft keeps it at the head. The inbox is the only writer the daemon has into the desk — nothing types
 turns on a schedule (qits-1597) — and every inbox write holds one lock, so keystrokes never interleave.
-The last answer is
+A written turn is not a taken one (qits-2839): `turn` is how qits checks. It
+reads the named command's TRANSCRIPT (the kept one's by default) for the first real user prompt whose
+text carries `marker` (qits sends `desk trigger <window id>`) and answers its timestamp as `takenAt`,
+whether a queued turn still carries it, and the kept command's latest prompt as `lastPromptAt`.
+`submit` writes one lone Enter (`TerminalTurns.enter()`) under the inbox's lock: qits sends it once
+when a typed trigger has not reached the transcript within its bound. The last answer is
 the `text` blocks of the main-chain assistant entries after the last real user prompt on the
 TRANSCRIPT channel — `tool_result` user entries, meta and sidechain entries are not prompts, and
 `tool_use`/`thinking` blocks are never part of it.

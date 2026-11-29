@@ -58,6 +58,8 @@ import org.jboss.logging.Logger;
  *   GET  /agent-sessions               the session lineage tree
  *   POST /front-desk/prompt            type a turn into the kept front desk, or queue it
  *   GET  /front-desk/last-answer       the kept front desk's latest answer
+ *   POST /front-desk/turn              whether a turn carrying a marker reached the desk's transcript
+ *   POST /front-desk/submit            write one lone Enter into the kept front desk
  *   GET  /named-agents                 the named agents the sessions frame names, and their state
  *   POST /named-agents/{name}/prompt   type a turn into a named agent, or queue it
  *   GET  /named-agents/{name}/last-answer   a named agent's latest answer
@@ -154,6 +156,15 @@ public class ProjectsApi {
 
   /** {@code GET /front-desk/last-answer} — what the kept front desk answered last. */
   static final String FRONT_DESK_LAST_ANSWER_PATH = "/front-desk/last-answer";
+
+  /**
+   * {@code POST /front-desk/turn} {@code {"marker", "commandId"?}} — whether a turn carrying the
+   * marker reached the transcript (qits-2839): qits calls a desk trigger delivered only then.
+   */
+  static final String FRONT_DESK_TURN_PATH = "/front-desk/turn";
+
+  /** {@code POST /front-desk/submit} — one lone Enter into the kept front desk (qits-2839). */
+  static final String FRONT_DESK_SUBMIT_PATH = "/front-desk/submit";
 
   /**
    * {@code GET /named-agents} — every named agent the current {@code sessions} frame names
@@ -479,7 +490,10 @@ public class ProjectsApi {
       onBodyRequest(request, path, (method, body) -> dispatchAgent(method, path, body));
       return;
     }
-    if (path.equals(FRONT_DESK_PROMPT_PATH) || path.equals(FRONT_DESK_LAST_ANSWER_PATH)) {
+    if (path.equals(FRONT_DESK_PROMPT_PATH)
+        || path.equals(FRONT_DESK_LAST_ANSWER_PATH)
+        || path.equals(FRONT_DESK_TURN_PATH)
+        || path.equals(FRONT_DESK_SUBMIT_PATH)) {
       FrontDeskInbox inbox = frontDeskInbox;
       if (inbox == null) {
         respond(request, 503, FrontDeskJson.refused("The front desk is not available yet"));
@@ -674,11 +688,28 @@ public class ProjectsApi {
       if (method != HttpMethod.POST) {
         return new Reply(405, FrontDeskJson.refused("Method not allowed"));
       }
+      if (FRONT_DESK_SUBMIT_PATH.equals(path)) {
+        FrontDeskInbox.Submit submit = inbox.submit();
+        return submit.commandId() == null
+            ? new Reply(409, FrontDeskJson.refused("The front desk is not running"))
+            : new Reply(200, FrontDeskJson.submitted(submit));
+      }
       JsonObject json;
       try {
         json = jsonBody(body);
       } catch (InvalidCommandRequestException e) {
         return new Reply(400, FrontDeskJson.refused(e.getMessage()));
+      }
+      if (FRONT_DESK_TURN_PATH.equals(path)) {
+        String marker = json.getValue("marker") instanceof String value ? value : null;
+        if (marker == null || marker.isBlank()) {
+          return new Reply(400, FrontDeskJson.refused("marker is required"));
+        }
+        String commandId = json.getValue("commandId") instanceof String value ? value : null;
+        return inbox
+            .turn(marker, commandId)
+            .map(turn -> new Reply(200, FrontDeskJson.turn(turn)))
+            .orElseGet(() -> new Reply(404, FrontDeskJson.refused("No front desk is kept")));
       }
       String text = json.getValue("text") instanceof String value ? value : null;
       if (text == null || text.isBlank()) {

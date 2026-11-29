@@ -118,6 +118,11 @@ public final class ContractSeams {
                 ? GuardedInput.WRITTEN
                 : GuardedInput.NOT_RUNNING;
           }
+
+          @Override
+          public boolean submit(String commandId) {
+            return keptCommandId.equals(commandId);
+          }
         };
     SessionKeeper.Scheduler never =
         new SessionKeeper.Scheduler() {
