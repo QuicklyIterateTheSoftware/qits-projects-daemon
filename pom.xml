@@ -47,7 +47,7 @@
              is refused rather than guessed at. This daemon stopped reading the `desk` field in the
              same cutover (task 56a914b7), so the two belong together — on the older pin a body
              carrying neither key would have been guessed. -->
-        <qits-coding-agents.version>2026.1130.61713</qits-coding-agents.version>
+        <qits-coding-agents.version>2026.1201.120643</qits-coding-agents.version>
 
         <!-- pact-jvm, for the contract tests (ticket qits-1149): ConsumerPactVerificationTest
              verifies consumers' pacts against this daemon's provider side, on the version every
@@ -59,7 +59,7 @@
         <!-- THE CONSUMER PACTS ConsumerPactVerificationTest verifies (ticket qits-1149): one jar per
              consumer that commits `pacts/<consumer>_qits-projects-daemon.json`, test scope. Exact
              pins; qits-maintenance bumps each when its consumer releases a changed pact. -->
-        <qits-projects-service-pacts-qits-projects-daemon.version>2026.1113.65138</qits-projects-service-pacts-qits-projects-daemon.version>
+        <qits-projects-service-pacts-qits-projects-daemon.version>2026.1130.140948</qits-projects-service-pacts-qits-projects-daemon.version>
 
         <!-- Where the platform publishes it. Overridden by CI (-Dqits.maven.repository.url), derived
              from QITS_DOMAIN; the default below is the public host. -->
@@ -67,7 +67,7 @@
         <!-- The platform's shared rules, test scope only (qits-1754). ProviderStateCoverageTest is
              what this repo takes it for. Published by qits-integrations-quarkus into the same
              platform Maven repository as the coordinates above. -->
-        <qits.arch-rules.version>2026.1113.14706</qits.arch-rules.version>
+        <qits.arch-rules.version>2026.1130.202517</qits.arch-rules.version>
     </properties>
 
     <dependencyManagement>
