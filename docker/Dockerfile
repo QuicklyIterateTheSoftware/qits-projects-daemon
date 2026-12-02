@@ -90,14 +90,29 @@ ENV QITS_DOMAIN=$QITS_DOMAIN
 #
 # Tests are skipped because they are not skippable HERE: CommandRegistryTest spawns real PTYs and
 # the socket suites bind real ports. `./mvnw verify` on a clone is the gate for those.
+#
+# --- the Maven cache (qits-3025) ------------------------------------------------------------------
+# Downloads are kept between builds in a cache mount, so a build fetches only what is new. The local
+# repository is SPLIT: downloads go to `repository/cached/` (the mount, shared by every build on the
+# node) and anything this build installs goes to `repository/installed/`, which is not mounted and
+# is thrown away with the layer. So nothing a build installs can reach the shared cache.
+# Builds on one node use the mount at the same time, so the resolver takes file locks, kept inside
+# the mount so that all builds see the same lock files. Timeouts are in `.mvn/maven.config`.
+# Temporary: the shared cache goes when the node Maven mirror lands (qits-3004); qits-3027 removes it.
 RUN --mount=type=secret,id=qits-client-id \
     --mount=type=secret,id=qits-client-secret \
+    --mount=type=cache,id=qits-maven-cached,target=/root/.m2/repository/cached \
     QITS_MAVEN_AUTH_USR="$(cat /run/secrets/qits-client-id 2>/dev/null || true)" \
     QITS_MAVEN_AUTH_PSW="$(cat /run/secrets/qits-client-secret 2>/dev/null || true)" \
     QITS_MAVEN_CENTRAL_URL="https://mirror.qits.$QITS_DOMAIN/mirror/maven/central" \
     QITS_MAVEN_REPOSITORY_URL="https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven" \
     ./mvnw -B -ntp -s .qits-maven-settings.xml -pl projects-daemon -am package -Dnative -DskipTests \
       -Dqits.maven.repository.url="https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven" \
+      -Daether.enhancedLocalRepository.split=true \
+      -Daether.enhancedLocalRepository.splitRemoteRepository=true \
+      -Daether.syncContext.named.factory=file-lock \
+      -Daether.syncContext.named.nameMapper=file-gav \
+      -Daether.syncContext.named.basedir.locksDir=/root/.m2/repository/cached/.locks \
       -Dquarkus.native.native-image-xmx=4g \
       org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom \
       -DoutputFormat=json -DoutputName=sbom -DschemaVersion=1.6 \
@@ -163,12 +178,18 @@ COPY --from=build /src/projects-daemon/target/sbom.json /sbom.json
 FROM build AS runnable
 RUN --mount=type=secret,id=qits-client-id \
     --mount=type=secret,id=qits-client-secret \
+    --mount=type=cache,id=qits-maven-cached,target=/root/.m2/repository/cached \
     QITS_MAVEN_AUTH_USR="$(cat /run/secrets/qits-client-id 2>/dev/null || true)" \
     QITS_MAVEN_AUTH_PSW="$(cat /run/secrets/qits-client-secret 2>/dev/null || true)" \
     QITS_MAVEN_CENTRAL_URL="https://mirror.qits.$QITS_DOMAIN/mirror/maven/central" \
     QITS_MAVEN_REPOSITORY_URL="https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven" \
     ./mvnw -B -ntp -s .qits-maven-settings.xml -pl projects-daemon -am package -DskipTests \
       -Dqits.maven.repository.url="https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven" \
+      -Daether.enhancedLocalRepository.split=true \
+      -Daether.enhancedLocalRepository.splitRemoteRepository=true \
+      -Daether.syncContext.named.factory=file-lock \
+      -Daether.syncContext.named.nameMapper=file-gav \
+      -Daether.syncContext.named.basedir.locksDir=/root/.m2/repository/cached/.locks \
       -Dquarkus.package.jar.enabled=true \
       -Dquarkus.package.jar.type=uber-jar
 
