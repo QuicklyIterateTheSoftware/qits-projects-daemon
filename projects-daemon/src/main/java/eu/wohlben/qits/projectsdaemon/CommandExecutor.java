@@ -51,6 +51,8 @@ public final class CommandExecutor {
                 }
               });
     }
+    // Pushes go to the container's push base, when it has one of its own (qits-3142; qits-3168).
+    GitPushBase.applyTo(builder.environment());
     Process process;
     try {
       process = builder.start();

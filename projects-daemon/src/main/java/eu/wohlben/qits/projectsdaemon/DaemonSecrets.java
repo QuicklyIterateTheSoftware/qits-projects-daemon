@@ -68,6 +68,9 @@ import java.util.Optional;
  *       Blank rather than absent because those seams take an environment to lay over the inherited
  *       one and cannot express a removal; an empty value carries no credential.
  * </ul>
+ *
+ * <p>Every one of these seams also adds the container's push base, when it has one of its own
+ * ({@link GitPushBase}, qits-3142).
  */
 final class DaemonSecrets {
 
@@ -123,7 +126,7 @@ final class DaemonSecrets {
     if (credential != null) {
       overlay.putAll(credential);
     }
-    return overlay;
+    return GitPushBase.overlay(overlay);
   }
 
   /** {@code QITS_TOKEN}/{@code QITS_TOKEN_SUBJECT} as a launch overlay; null reads as blank. */
@@ -142,13 +145,14 @@ final class DaemonSecrets {
    */
   static void scrubDaemon(Map<String, String> environment) {
     DAEMON_NAMES.forEach(environment::remove);
+    GitPushBase.applyTo(environment);
   }
 
   /** {@code environment} with all five names set blank unless it already decided them. */
   static Map<String, String> blanked(Map<String, String> environment) {
     Map<String, String> out = environment == null ? new HashMap<>() : new HashMap<>(environment);
     NAMES.forEach(name -> out.putIfAbsent(name, ""));
-    return out;
+    return GitPushBase.overlay(out);
   }
 
   /** A {@link ProcessRunner} whose every child sees all five names blank. */
