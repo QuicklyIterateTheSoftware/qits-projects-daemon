@@ -449,8 +449,6 @@ derive fails at the boundary instead of far from it.
     QITS_PROJECTS_DAEMON_PROJECT_ID      the project served, and the clone url's first segment
     QITS_PROJECTS_DAEMON_REPO_NAME       the wrapper repository cloned into /workspace
     QITS_PROJECTS_DAEMON_GIT_BASE        git host; absent ⇒ a WARN and NO clone (nothing to derive)
-    QITS_PROJECTS_DAEMON_GIT_PUSH_URL    push base; set and unlike GIT_BASE ⇒ every spawned process gets a pushInsteadOf
-                                         rule through GIT_CONFIG_* (GitPushBase; qits-3142, removed with qits-3168)
     QITS_PROJECTS_DAEMON_API_TOKEN       bearer for the loopback API; absent ⇒ the API DOES NOT BIND
     QITS_PROJECTS_DAEMON_API_BASE_PATH   /projects/container/<projectId>/; absent ⇒ nothing fronts the daemon
     QITS_PROJECTS_DAEMON_API_PORT        default 13338
