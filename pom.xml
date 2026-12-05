@@ -60,6 +60,7 @@
              consumer that commits `pacts/<consumer>_qits-projects-daemon.json`, test scope. Exact
              pins; qits-maintenance bumps each when its consumer releases a changed pact. -->
         <qits-projects-service-pacts-qits-projects-daemon.version>2026.1130.140948</qits-projects-service-pacts-qits-projects-daemon.version>
+        <qits-platform-access-monorepo-pacts-qits-projects-daemon.version>2026.1205.1939</qits-platform-access-monorepo-pacts-qits-projects-daemon.version>
 
         <!-- Where the platform publishes it. Overridden by CI (-Dqits.maven.repository.url), derived
              from QITS_DOMAIN; the default below is the public host. -->
