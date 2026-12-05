@@ -14,6 +14,8 @@ import au.com.dius.pact.provider.junitsupport.loader.PactSource;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import kotlin.Pair;
+import org.apache.hc.core5.http.HttpRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestTemplate;
@@ -30,8 +32,16 @@ import org.junit.jupiter.api.io.TempDir;
  * a changed pact. {@link ClasspathPactLoader} finds them all.
  *
  * <p><b>Pinned today:</b> qits-projects-service's pact (its agent-harness read of a project's
- * daemon). {@link ClasspathPactLoader#REQUIRED} is true, so a classpath that lost its pinned pacts
- * fails rather than verifying nothing.
+ * daemon), qits-platform-access-monorepo's (the {@code qits} CLI's agent-session reads) and
+ * qits-landing-app's (the landing SPA's agent-session view, qits-3038). {@link
+ * ClasspathPactLoader#REQUIRED} is true, so a classpath that lost its pinned pacts fails rather than
+ * verifying nothing.
+ *
+ * <p><b>The bearer</b> ({@link DaemonTarget}): qits-projects-service and the CLI send {@code
+ * Authorization: Bearer ${apiToken}} from the state's params, and that header is replayed as is.
+ * The landing SPA sends none — it reaches the daemon through qits-projects' container proxy, which
+ * adds the daemon token in production — so an interaction without an {@code Authorization} header
+ * gets the state's token added, as the proxy would.
  *
  * <p>Plain JUnit, no Quarkus application: the API is a raw Vert.x server the state starts on its own
  * ({@link ProviderStates}). Each interaction gets a fresh daemon in the state it names, over real
@@ -95,7 +105,7 @@ class ConsumerPactVerificationTest {
       }
     }
     running = states.setUp(state, root);
-    context.setTarget(new HttpTestTarget("127.0.0.1", running.api().port()));
+    context.setTarget(new DaemonTarget(running.api().port()));
   }
 
   @AfterEach
@@ -110,6 +120,29 @@ class ConsumerPactVerificationTest {
   @ExtendWith(PactVerificationInvocationContextProvider.class)
   void consumerPactHolds(PactVerificationContext context) {
     context.verifyInteraction();
+  }
+
+  /**
+   * The daemon's loopback port, adding the daemon token to a request that carries no {@code
+   * Authorization} of its own — what qits-projects' container proxy does for the landing SPA. A
+   * request with its own bearer (qits-projects-service, the CLI) is left as the consumer sent it.
+   */
+  static final class DaemonTarget extends HttpTestTarget {
+
+    DaemonTarget(int port) {
+      super("127.0.0.1", port);
+    }
+
+    @Override
+    public Pair<Object, Object> prepareRequest(
+        Pact pact, Interaction interaction, Map<String, Object> context) {
+      Pair<Object, Object> prepared = super.prepareRequest(pact, interaction, context);
+      HttpRequest request = (HttpRequest) prepared.getFirst();
+      if (!request.containsHeader("Authorization")) {
+        request.setHeader("Authorization", "Bearer " + ProviderStates.API_TOKEN);
+      }
+      return prepared;
+    }
   }
 
   // --- the states: the daemon is already started in @BeforeEach; these hand back the params ----
