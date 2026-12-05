@@ -14,7 +14,7 @@
          registry, where eu.wohlben.qits:qits-coding-agents is published. -->
     <groupId>eu.wohlben</groupId>
     <artifactId>qits</artifactId>
-    <version>2026.1205.354</version>
+    <version>2026.1205.2549</version>
     <packaging>pom</packaging>
 
     <modules>
