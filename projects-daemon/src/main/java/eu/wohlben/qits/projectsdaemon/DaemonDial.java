@@ -24,9 +24,22 @@ final class DaemonDial {
 
   private DaemonDial() {}
 
-  /** A client for either dial: host verification on, the default trust store. */
+  /**
+   * The largest text message either dial takes, 16 MiB: the read limit qits-projects sets on its
+   * own end of the control socket, and the runner toolkit's (qits-3371). Vert.x's default is 256
+   * KiB, and a message over it was dropped without a word (qits-3566).
+   *
+   * <p>The frame size stays at Vert.x's 64 KiB default on purpose: the client splits what it sends
+   * by that setting, and a larger value would send frames a host with the default refuses.
+   */
+  static final int MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
+
+  /**
+   * A client for either dial: host verification on, the default trust store, and {@link
+   * #MAX_MESSAGE_BYTES}.
+   */
   static WebSocketClientOptions clientOptions() {
-    return new WebSocketClientOptions().setVerifyHost(true);
+    return new WebSocketClientOptions().setVerifyHost(true).setMaxMessageSize(MAX_MESSAGE_BYTES);
   }
 
   /** Whether {@code uri} is to be dialled over TLS — its scheme is {@code wss}. */
