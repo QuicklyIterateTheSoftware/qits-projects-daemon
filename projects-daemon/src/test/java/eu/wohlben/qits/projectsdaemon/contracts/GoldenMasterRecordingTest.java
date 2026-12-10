@@ -26,7 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * <b>Records qits-projects-daemon's provider golden masters</b> (ticket qits-1149) — {@code
  * golden-masters/} at the repository root, the source of the published golden-master packages
- * consumers write their pacts against. Modeled on qits-edge-service's class of the same name.
+ * consumers write their pacts against.
  *
  * <p>For each (state, operation) pair in {@link #INTERACTIONS} it starts the state ({@link
  * ProviderStates}), asks the daemon's API and renders {@code
