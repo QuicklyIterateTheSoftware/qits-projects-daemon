@@ -574,7 +574,7 @@ injects it on every container it creates; absent, the `qits` server is simply no
 `QITS_TOKEN` and `QITS_TOKEN_SUBJECT` carry no prefix either, and for the same reason: they are the
 spellings qits-workspace-daemon already reads (qits-625), and the CLI's EDGE_TOKEN mode reads the
 same `QITS_TOKEN` for the checkout follower and the `qits` MCP entry's headers helper. With the
-token set the dial-home url is the edge's `wss://projects.qits.<domain>/projects/daemon/<projectId>`;
+token set the dial-home url is qits-projects' own host, `wss://projects.qits.<domain>/projects/daemon/<projectId>`;
 `DaemonDial` (copied from the workspace daemon) turns `wss` into TLS on 443 for both the control
 socket and the dial-back.
 
