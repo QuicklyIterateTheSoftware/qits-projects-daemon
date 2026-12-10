@@ -98,11 +98,33 @@ release-request:
       # $QITS_DOMAIN.
       qits_domain=${QITS_DOMAIN:-wohlben.eu}
       ref="registry.qits.$qits_domain/$QITS_IMAGE_REPOSITORY/projects-daemon:$QITS_CI_SHA"
+      # THE PREVIOUS RELEASE'S LAYERS (qits-3560). The builder has no local cache, so every step got
+      # a new layer digest even where nothing changed, and the registry stored the image again.
+      # `--export-cache type=inline` writes the cache into the pushed image; `import_cache` prints
+      # the `--import-cache` of the newest calver tag, the previous release (the GC always keeps it).
+      # The run's bearer reads the tag list. Any failure only means a full build, never a failed one.
+      import_cache() {
+        # The header goes in on stdin (`-H @-`), so the token is on no command line.
+        _tag=$(printf 'Authorization: Bearer %s\n' "${QITS_TOKEN:-}" |
+          curl -fsS --max-time 30 -H @- \
+            "https://registry.qits.$qits_domain/v2/$QITS_IMAGE_REPOSITORY/$1/tags/list" |
+          jq -r '.tags[]?' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' |
+          sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1) || _tag=''
+        if [ -n "$_tag" ]; then
+          echo "layer cache: reusing $1:$_tag" >&2
+          echo "--import-cache type=registry,ref=registry.qits.$qits_domain/$QITS_IMAGE_REPOSITORY/$1:$_tag"
+        else
+          echo "layer cache: no earlier release of $1 found, building without it" >&2
+        fi
+      }
+      cache=$(import_cache projects-daemon)
+      # shellcheck disable=SC2086 # $cache is zero or two words on purpose
       buildctl build --frontend dockerfile.v0 \
         --local context=. --local dockerfile=docker \
         --opt build-arg:QITS_DOMAIN="$qits_domain" \
         --secret id=qits-client-id,src=/tmp/qits-client-id \
         --secret id=qits-client-secret,src=/tmp/qits-client-secret \
+        $cache --export-cache type=inline \
         --output "type=image,name=$ref,push=true"
 
 release:
@@ -123,17 +145,37 @@ release:
       # $QITS_DOMAIN.
       qits_domain=${QITS_DOMAIN:-wohlben.eu}
       repository="registry.qits.$qits_domain/$QITS_IMAGE_REPOSITORY/projects-daemon"
+      # The previous release's layers, as in the release-request slot (qits-3560).
+      import_cache() {
+        # The header goes in on stdin (`-H @-`), so the token is on no command line.
+        _tag=$(printf 'Authorization: Bearer %s\n' "${QITS_TOKEN:-}" |
+          curl -fsS --max-time 30 -H @- \
+            "https://registry.qits.$qits_domain/v2/$QITS_IMAGE_REPOSITORY/$1/tags/list" |
+          jq -r '.tags[]?' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' |
+          sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1) || _tag=''
+        if [ -n "$_tag" ]; then
+          echo "layer cache: reusing $1:$_tag" >&2
+          echo "--import-cache type=registry,ref=registry.qits.$qits_domain/$QITS_IMAGE_REPOSITORY/$1:$_tag"
+        else
+          echo "layer cache: no earlier release of $1 found, building without it" >&2
+        fi
+      }
+      cache=$(import_cache projects-daemon)
+      agent_cache=$(import_cache project-agent)
+      # shellcheck disable=SC2086 # $cache is zero or two words on purpose
       buildctl build --frontend dockerfile.v0 \
         --local context=. --local dockerfile=docker \
         --opt build-arg:QITS_DOMAIN="$qits_domain" \
         --secret id=qits-client-id,src=/tmp/qits-client-id \
         --secret id=qits-client-secret,src=/tmp/qits-client-secret \
+        $cache --export-cache type=inline \
         --output "type=image,name=$repository:$QITS_VERSION,push=true"
 
       # THE TWO BUILDS ARE ORDERED AND THE SECOND CANNOT MOVE ABOVE THE FIRST: `DAEMON_IMAGE` is the
       # reference the build above just pushed, and the layering is a registry pull the builder makes
       # for itself.
       agent="registry.qits.$qits_domain/$QITS_IMAGE_REPOSITORY/project-agent:$QITS_VERSION"
+      # shellcheck disable=SC2086 # $agent_cache is zero or two words on purpose
       buildctl build --frontend dockerfile.v0 \
         --local context=. --local dockerfile=docker \
         --opt filename=Dockerfile.projects \
@@ -141,18 +183,20 @@ release:
         --opt "build-arg:DAEMON_IMAGE=$repository:$QITS_VERSION" \
         --secret id=qits-client-id,src=/tmp/qits-client-id \
         --secret id=qits-client-secret,src=/tmp/qits-client-secret \
+        $agent_cache --export-cache type=inline \
         --output "type=image,name=$agent,push=true"
 
       # GENERATED, NEVER SUBMITTED — the postlude PUTs it for the artifacts that declare it. The
       # document comes out of the same build as the image, so build args stay byte-identical to the
-      # push above and every layer is a cache hit.
+      # push above (the cache too) and every layer is a cache hit.
+      # shellcheck disable=SC2086
       buildctl build --frontend dockerfile.v0 \
         --local context=. --local dockerfile=docker \
         --opt target=sbom \
         --opt build-arg:QITS_DOMAIN="$qits_domain" \
         --secret id=qits-client-id,src=/tmp/qits-client-id \
         --secret id=qits-client-secret,src=/tmp/qits-client-secret \
-        --output type=local,dest=.sbom
+        $cache --output type=local,dest=.sbom
 
       # THE AGENT IMAGE LAYERS THE DAEMON ONTO workspace-base AND DECLARES NO MANIFEST, so its whole
       # bill of materials is those two refs — which is what `from-dockerfile` reads out of the FROM
