@@ -12,11 +12,14 @@
 # locally. `qits/workspace` is the wrong base either way: it is the same toolchain with the
 # *workspace* daemon layered on, so taking it would carry a second binary this image never runs.
 #
-# BOTH ARGS ARE UNQUALIFIED AND BOTH ARE OVERRIDDEN BY CI. No registry-qualified reference is
-# portable here — the registry is `qits-platform-artifacts:8080` inside a step container and
-# `localhost:8081` outside — so the defaults name what a developer's machine can resolve and
-# anything building for real passes a qualified, version-pinned value, which is what
-# `.config/qits/ci-event-release.yml` does:
+# BASE IS QUALIFIED BY QITS_DOMAIN, DAEMON_IMAGE IS OVERRIDDEN BY THE RELEASE (qits-3756).
+# qits-release builds this image in a platform IMAGE_BUILD lease, which passes every build the
+# build-arg QITS_DOMAIN, so BASE resolves to `registry.qits.<domain>/qits/workspace-base:<pin>` from
+# this file alone — the pin and its registry stay out of the release service's code. The release
+# passes DAEMON_IMAGE as the daemon image it pushed for the same version just before, and builds
+# this image only after that push succeeded (internal/checkout/imagebuilds.go, qits/project-agent).
+# The DAEMON_IMAGE default is unqualified, for a developer's local tags; override both by hand when
+# building against another registry:
 #
 #     docker build -f docker/Dockerfile.projects \
 #       --build-arg BASE=localhost:8081/qits/workspace-base:<version> \
@@ -32,17 +35,16 @@
 # The version in `ARG BASE` is not decoration on a convenience default: it IS the committed pin, and
 # it lives here rather than in a file beside the pipeline because qits-maintenance reads literal
 # `ARG <NAME>=<image>:<tag>` Dockerfile defaults as docker pins — this one at `arg:BASE`, matched on
-# the bare `qits/workspace-base` — and its bump pipeline rewrites this line's tag when the toolchain
-# releases. It used to be `.config/qits/workspace-base.version`, one line moved by a hop pipeline in
-# this repository; the hop is gone and the pin moved into the line the build already reads.
+# the bare `qits/workspace-base` once the registry host is dropped — and its bump pipeline rewrites
+# this line's tag when the toolchain releases. qits-workspace-daemon and qits-agents-daemon pin
+# their `WORKSPACE_BASE` in exactly this `registry.qits.${QITS_DOMAIN}/...` shape.
 #
-# WHICH IS WHY `.config/qits/ci-event-release.yml` NOW DERIVES ITS `--build-arg BASE=` FROM THIS
-# LINE. The property the file gave up must not be lost with it: the release pipeline reads the pin
-# out of the RELEASED tree, so rebuilding a tag rebuilds on exactly the toolchain that tag shipped
-# with, rather than on whatever is newest. A floating tag would break that — and there is none to
-# follow anyway, since qits-workspace-oci publishes only `:<version>`.
+# The release builds from the RELEASED tree, so rebuilding a tag rebuilds on exactly the toolchain
+# that tag shipped with, rather than on whatever is newest. A floating tag would break that — and
+# there is none to follow anyway, since qits-workspace-oci publishes only `:<version>`.
 #
-# KEEP THE VALUE LITERAL. A `$`, a `@`, a `://`, or a tag with no `/` before it each make maintenance
+# KEEP THE VALUE LITERAL past the registry host. `${QITS_DOMAIN}` in the host is dropped with the
+# host; a `$` anywhere after it, a `@`, a `://`, or a tag with no `/` before it each make maintenance
 # stop seeing a pin here. Nothing would fail; the base would just quietly stop following the
 # toolchain forever.
 #
@@ -63,7 +65,8 @@
 # work on the project's code — build it, test it, run its tooling — and a base that cannot compile
 # the project makes the agent useless at the thing it exists for. Trimming it would also fork the
 # toolchain: two images to keep in step, and a build failure that only reproduces in one of them.
-ARG BASE=qits/workspace-base:2026.1213.204830
+ARG QITS_DOMAIN=wohlben.eu
+ARG BASE=registry.qits.${QITS_DOMAIN}/qits/workspace-base:2026.1213.204830
 ARG DAEMON_VERSION=latest
 ARG DAEMON_IMAGE=qits/projects-daemon:${DAEMON_VERSION}
 
