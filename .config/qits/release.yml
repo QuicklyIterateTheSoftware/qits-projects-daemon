@@ -1,7 +1,19 @@
 archetype: java-service
 artifacts:
-  - { type: docker, name: qits/projects-daemon, sbom: .sbom/sbom.json }
-  - { type: docker, name: qits/project-agent, sbom: sbom-project-agent.json }
+  - type: docker
+    name: qits/projects-daemon
+    sbom: .sbom/sbom.json
+    build:
+      dockerfile: docker/Dockerfile
+      sbom-target: sbom
+  - type: docker
+    name: qits/project-agent
+    sbom: sbom-project-agent.json
+    build:
+      dockerfile: docker/Dockerfile.projects
+      args:
+        DAEMON_IMAGE: "${IMAGE:qits/projects-daemon}"
+      timeout-seconds: 5400
   # THE RUNNABLE DAEMON, as a plain file. Not a third image and not a regression to anything
   # retired: it is a `--opt target=binary` export OF THE SAME BUILD the first entry pushes, so the
   # two coordinates cannot name different bytes and there is still one native compile and one
