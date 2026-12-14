@@ -66,7 +66,7 @@
 # the project makes the agent useless at the thing it exists for. Trimming it would also fork the
 # toolchain: two images to keep in step, and a build failure that only reproduces in one of them.
 ARG QITS_DOMAIN=wohlben.eu
-ARG BASE=registry.qits.${QITS_DOMAIN}/qits/workspace-base:2026.1214.193512
+ARG BASE=registry.qits.${QITS_DOMAIN}/qits/workspace-base:2026.1214.215840
 ARG DAEMON_VERSION=latest
 ARG DAEMON_IMAGE=qits/projects-daemon:${DAEMON_VERSION}
 
