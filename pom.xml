@@ -59,7 +59,6 @@
         <!-- THE CONSUMER PACTS ConsumerPactVerificationTest verifies (ticket qits-1149): one jar per
              consumer that commits `pacts/<consumer>_qits-projects-daemon.json`, test scope. Exact
              pins; qits-maintenance bumps each when its consumer releases a changed pact. -->
-        <qits-projects-service-pacts-qits-projects-daemon.version>2026.1130.140948</qits-projects-service-pacts-qits-projects-daemon.version>
         <qits-platform-access-monorepo-pacts-qits-projects-daemon.version>2026.1205.1939</qits-platform-access-monorepo-pacts-qits-projects-daemon.version>
         <qits-landing-app-pacts-qits-projects-daemon.version>2026.1205.3708</qits-landing-app-pacts-qits-projects-daemon.version>
 

@@ -31,13 +31,13 @@ import org.junit.jupiter.api.io.TempDir;
  * pins that jar as a test dependency, and qits-maintenance bumps the pin when the consumer releases
  * a changed pact. {@link ClasspathPactLoader} finds them all.
  *
- * <p><b>Pinned today:</b> qits-projects-service's pact (its agent-harness read of a project's
- * daemon), qits-platform-access-monorepo's (the {@code qits} CLI's agent-session reads) and
- * qits-landing-app's (the landing SPA's agent-session view, qits-3038). {@link
+ * <p><b>Pinned today:</b> qits-platform-access-monorepo's pact (the {@code qits} CLI's
+ * agent-session reads) and qits-landing-app's (the landing SPA's agent-session view, qits-3038).
+ * The retired Java qits-projects-service's pact is no longer pinned (qits-3398). {@link
  * ClasspathPactLoader#REQUIRED} is true, so a classpath that lost its pinned pacts fails rather than
  * verifying nothing.
  *
- * <p><b>The bearer</b> ({@link DaemonTarget}): qits-projects-service and the CLI send {@code
+ * <p><b>The bearer</b> ({@link DaemonTarget}): the CLI sends {@code
  * Authorization: Bearer ${apiToken}} from the state's params, and that header is replayed as is.
  * The landing SPA sends none — it reaches the daemon through qits-projects' container proxy, which
  * adds the daemon token in production — so an interaction without an {@code Authorization} header
@@ -125,7 +125,7 @@ class ConsumerPactVerificationTest {
   /**
    * The daemon's loopback port, adding the daemon token to a request that carries no {@code
    * Authorization} of its own — what qits-projects' container proxy does for the landing SPA. A
-   * request with its own bearer (qits-projects-service, the CLI) is left as the consumer sent it.
+   * request with its own bearer (the CLI) is left as the consumer sent it.
    */
   static final class DaemonTarget extends HttpTestTarget {
 

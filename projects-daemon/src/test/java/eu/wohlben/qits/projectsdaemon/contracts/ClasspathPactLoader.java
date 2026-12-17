@@ -31,8 +31,8 @@ import java.util.stream.Stream;
  * <p>It asks the class loader for every {@code pacts/} directory, then lists each one: a {@code
  * jar:} URL by walking the jar's entries, a {@code file:} URL by listing the directory.
  *
- * <p><b>Finding nothing is an error</b> ({@link #REQUIRED}): qits-projects-service's pact jar is
- * pinned in the pom, and a provider whose pinned pacts vanished has lost its dependency — a green
+ * <p><b>Finding nothing is an error</b> ({@link #REQUIRED}): consumer pact jars are pinned in the
+ * pom, and a provider whose pinned pacts vanished has lost its dependency — a green
  * run would claim the opposite.
  *
  * <p><b>{@code QITS_DEPLOYED_PACTS_DIR}</b>, when set and non-blank, is walked recursively for
