@@ -32,11 +32,11 @@ ARG QITS_DOMAIN=wohlben.eu
 # The builder JDK MUST be 25: native-image cannot read bytecode newer than its own JDK, and this
 # project targets release 25.
 #
-# `mirror.qits.$QITS_DOMAIN/quay/…` is qits-mirror's pull-through cache of quay.io: the
+# `registry.qits.$QITS_DOMAIN/quay/…` is registry.qits's pull-through cache of quay.io: the
 # first build fetches the image from upstream and caches it, every later build is served from local
 # disk. The tag is upstream's, unchanged — the mirror revalidates it, so `jdk-25` still moves when
 # quay moves it.
-FROM mirror.qits.${QITS_DOMAIN}/quay/quarkus/ubi9-quarkus-mandrel-builder-image:jdk-25 AS build
+FROM registry.qits.${QITS_DOMAIN}/quay/quarkus/ubi9-quarkus-mandrel-builder-image:jdk-25 AS build
 USER root
 WORKDIR /src
 
@@ -66,7 +66,7 @@ COPY . .
 #     dependency rather than on anything that names the real cause. `-s .qits-maven-settings.xml` is
 #     what makes this resolvable in the first place: Maven blocks external http repositories, and
 #     the settings' exact-repository-id mirror is the one thing that outranks the blocker.
-#   https://mirror.qits.$QITS_DOMAIN/mirror/maven/central      Maven Central cache (qits-mirror)
+#   https://registry.qits.$QITS_DOMAIN/artifacts/maven/central      Maven Central cache (registry.qits)
 #
 # `QITS_DOMAIN` is an ENV, not left as a bare ARG, because it has to reach the `runnable` stage's RUN
 # below too, and that stage is built `FROM build` rather than redeclaring the ARG. The two RUNs
@@ -101,7 +101,7 @@ RUN --mount=type=secret,id=qits-client-id \
     export QITS_MAVEN_AUTH_USR="$(cat /run/secrets/qits-client-id 2>/dev/null || true)"; \
     export QITS_MAVEN_AUTH_PSW="$(cat /run/secrets/qits-client-secret 2>/dev/null || true)"; \
     export QITS_MAVEN_REPOSITORY_URL="${QITS_MAVEN_REPOSITORY_URL:-https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven}"; \
-    export QITS_MAVEN_CENTRAL_URL="${QITS_MAVEN_CENTRAL_URL:-https://mirror.qits.$QITS_DOMAIN/mirror/maven/central}"; \
+    export QITS_MAVEN_CENTRAL_URL="${QITS_MAVEN_CENTRAL_URL:-https://registry.qits.$QITS_DOMAIN/artifacts/maven/central}"; \
     for url in "$QITS_MAVEN_REPOSITORY_URL" "$QITS_MAVEN_CENTRAL_URL"; do \
       host=; \
       case "$url" in https://*) host=${url#https://}; host=${host%%/*}; host=${host%:[0-9]*} ;; esac; \
@@ -183,7 +183,7 @@ RUN --mount=type=secret,id=qits-client-id \
     export QITS_MAVEN_AUTH_USR="$(cat /run/secrets/qits-client-id 2>/dev/null || true)"; \
     export QITS_MAVEN_AUTH_PSW="$(cat /run/secrets/qits-client-secret 2>/dev/null || true)"; \
     export QITS_MAVEN_REPOSITORY_URL="${QITS_MAVEN_REPOSITORY_URL:-https://registry.qits.$QITS_DOMAIN/artifacts/maven/maven}"; \
-    export QITS_MAVEN_CENTRAL_URL="${QITS_MAVEN_CENTRAL_URL:-https://mirror.qits.$QITS_DOMAIN/mirror/maven/central}"; \
+    export QITS_MAVEN_CENTRAL_URL="${QITS_MAVEN_CENTRAL_URL:-https://registry.qits.$QITS_DOMAIN/artifacts/maven/central}"; \
     for url in "$QITS_MAVEN_REPOSITORY_URL" "$QITS_MAVEN_CENTRAL_URL"; do \
       host=; \
       case "$url" in https://*) host=${url#https://}; host=${host%%/*}; host=${host%:[0-9]*} ;; esac; \
@@ -211,8 +211,8 @@ FROM scratch AS binary
 COPY --from=runnable /src/projects-daemon/target/qits-projects-daemon.jar /qits-projects-daemon.jar
 
 # --- runtime --------------------------------------------------------------------------------------
-# `mirror.qits.$QITS_DOMAIN/redhat/…` is the same mirror, pointed at registry.access.redhat.com.
-FROM mirror.qits.${QITS_DOMAIN}/redhat/ubi9/ubi-minimal:9.6
+# `registry.qits.$QITS_DOMAIN/redhat/…` is the same cache, pointed at registry.access.redhat.com.
+FROM registry.qits.${QITS_DOMAIN}/redhat/ubi9/ubi-minimal:9.6
 WORKDIR /work
 
 # `quarkus.package.output-name` names the binary `qits-projects-daemon` (no -runner suffix), so the
